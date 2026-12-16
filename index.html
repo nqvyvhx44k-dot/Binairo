@@ -647,13 +647,14 @@
     }
 
     /**
-     * ==================== 純邏輯推演求解器（確保題目 100% 可無猜邏輯解出） ====================
-     * 模擬人類玩家的標準 Binairo + Rumba 條件推演技巧：
+     * ==================== 純邏輯推演求解器（確保題目 100% 可直覺邏輯解出） ====================
+     * 僅使用直覺、不需比對全盤重複行列的標準推演技巧：
      * 1. 兩連相同（XX_ 或 _XX）-> 兩端必為相反
      * 2. 夾心格（X_X）-> 中間必為相反
      * 3. 交界符號（'=' 複製已知值、'!' 填入相反值）
      * 4. 行/列其中一種已達 N/2 上限 -> 該行/列其餘空格全填另一種
      * 5. 單格試算排容（若某空格填入 v 會直接違反相鄰三連、交界符號或行/列上限，則必為 1-v）
+     * ※ 刻意不使用「行列唯一性比對」來過關，徹底避免結尾出現 2×2 四格卡死局面
      */
     function solveLogically(N, initGrid, hCons, vCons) {
       const half = N / 2;
@@ -755,65 +756,6 @@
             }
           }
         }
-
-        // 規則 6：若某行/列只剩最後 2 個空格且各缺 1 個（0 和 1 各差 1），檢查是否會與已完成的行/列完全重複
-        for (let r = 0; r < N; r++) {
-          const empties = [];
-          let c0 = 0, c1 = 0;
-          for (let c = 0; c < N; c++) {
-            if (g[r][c] === -1) empties.push(c);
-            else if (g[r][c] === 0) c0++;
-            else c1++;
-          }
-          if (empties.length === 2 && c0 === half - 1 && c1 === half - 1) {
-            const [e1, e2] = empties;
-            const testA = g[r].slice(); testA[e1] = 0; testA[e2] = 1;
-            const testB = g[r].slice(); testB[e1] = 1; testB[e2] = 0;
-            const strA = testA.join('');
-            const strB = testB.join('');
-            let dupA = false, dupB = false;
-            for (let rr = 0; rr < N; rr++) {
-              if (rr !== r && !g[rr].includes(-1)) {
-                const s = g[rr].join('');
-                if (s === strA) dupA = true;
-                if (s === strB) dupB = true;
-              }
-            }
-            if (dupA && !dupB) { g[r][e1] = 1; g[r][e2] = 0; changed = true; }
-            else if (dupB && !dupA) { g[r][e1] = 0; g[r][e2] = 1; changed = true; }
-          }
-        }
-
-        for (let c = 0; c < N; c++) {
-          const empties = [];
-          let c0 = 0, c1 = 0;
-          for (let r = 0; r < N; r++) {
-            if (g[r][c] === -1) empties.push(r);
-            else if (g[r][c] === 0) c0++;
-            else c1++;
-          }
-          if (empties.length === 2 && c0 === half - 1 && c1 === half - 1) {
-            const [e1, e2] = empties;
-            const colArr = Array.from({ length: N }, (_, r) => g[r][c]);
-            const testA = colArr.slice(); testA[e1] = 0; testA[e2] = 1;
-            const testB = colArr.slice(); testB[e1] = 1; testB[e2] = 0;
-            const strA = testA.join('');
-            const strB = testB.join('');
-            let dupA = false, dupB = false;
-            for (let cc = 0; cc < N; cc++) {
-              if (cc !== c) {
-                const otherCol = Array.from({ length: N }, (_, r) => g[r][cc]);
-                if (!otherCol.includes(-1)) {
-                  const s = otherCol.join('');
-                  if (s === strA) dupA = true;
-                  if (s === strB) dupB = true;
-                }
-              }
-            }
-            if (dupA && !dupB) { g[e1][c] = 1; g[e2][c] = 0; changed = true; }
-            else if (dupB && !dupA) { g[e1][c] = 0; g[e2][c] = 1; changed = true; }
-          }
-        }
       }
 
       const unsolved = [];
@@ -843,7 +785,7 @@
       state.solution = sol;
 
       // 1. 先從完整解答出發，隨機放置適當比例的 '='（相同）與 '!'（閃電不同）交界符號
-      const constraintDensity = N === 4 ? 0.22 : (N === 8 ? 0.16 : 0.11);
+      const constraintDensity = N === 4 ? 0.22 : (N === 8 ? 0.13 : 0.10);
       state.hConstraints = Array.from({ length: N }, () => Array(N - 1).fill(null));
       state.vConstraints = Array.from({ length: N - 1 }, () => Array(N).fill(null));
 
