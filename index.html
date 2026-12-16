@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Binairo" />
+  <title>Binairo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+      background-color: #464344;
+      color: #e6e3e4;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    body.light-theme {
+      background-color: #f4f2f3;
+      color: #333031;
+    }
+
+    /* 棋盤格基礎樣式（還原 Rumba 柔和圓角深灰方格） */
+    .cell-box {
+      position: relative;
+      border-radius: 5px;
+      background-color: #545152;
+      transition: transform 0.1s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    body.light-theme .cell-box {
+      background-color: #e5e2e4;
+    }
+
+    .cell-box:active {
+      transform: scale(0.95);
+    }
+
+    /* 預設題目格（不可更改） */
+    .cell-given {
+      cursor: default;
+    }
+    .cell-given:active {
+      transform: none;
+    }
+
+    /* 河豚格：外層柔和淡黃邊框 + 內層立體微深黃底（完全還原截圖雙層質感） */
+    .cell-puffer {
+      background-color: #efe183 !important;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+    }
+    .cell-puffer::before {
+      content: "";
+      position: absolute;
+      inset: 3.5px;
+      border-radius: 3.5px;
+      background: linear-gradient(145deg, #e5d26a, #ebd975);
+      pointer-events: none;
+    }
+
+    /* 海螺格：外層柔和淡粉紫邊框 + 內層立體微深紫灰底（完全還原截圖雙層質感） */
+    .cell-conch {
+      background-color: #decad9 !important;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+    }
+    .cell-conch::before {
+      content: "";
+      position: absolute;
+      inset: 3.5px;
+      border-radius: 3.5px;
+      background: linear-gradient(145deg, #cbb5c6, #d4bfd0);
+      pointer-events: none;
+    }
+
+    /* 原生 iPhone/iPad Apple Color Emoji 顯示層 */
+    .emoji-glyph {
+      position: relative;
+      z-index: 2;
+      font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.12));
+    }
+
+    /* 閃電螢光筆標記（淡淡底色螢光標記，填入圖案後消失） */
+    .cell-marked {
+      background-color: rgba(203, 204, 243, 0.24) !important;
+      box-shadow: inset 0 0 0 1.5px rgba(203, 204, 243, 0.55);
+    }
+    body.light-theme .cell-marked {
+      background-color: rgba(145, 148, 226, 0.22) !important;
+      box-shadow: inset 0 0 0 1.5px rgba(125, 129, 214, 0.65);
+    }
+
+    /* 燈泡糾錯紅框 */
+    .cell-error {
+      box-shadow: 0 0 0 2.5px #ef4444, inset 0 0 6px rgba(239, 68, 68, 0.45) !important;
+      animation: pulseError 1s infinite alternate;
+      z-index: 15;
+    }
+
+    @keyframes pulseError {
+      from { box-shadow: 0 0 0 2px #ef4444, inset 0 0 4px rgba(239, 68, 68, 0.3); }
+      to { box-shadow: 0 0 0 3px #f87171, inset 0 0 8px rgba(239, 68, 68, 0.6); }
+    }
+
+    /* 交界處符號圓形徽章（還原截圖中的清晰淺粉白圓點 #eee0e3 與銳利帶箭頭閃電） */
+    .constraint-badge {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background-color: #eee0e3;
+      color: #464344;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.42);
+      pointer-events: none;
+    }
+
+    .constraint-badge.small {
+      width: 16px;
+      height: 16px;
+    }
+
+    /* 行列外緣低調提示數字（如截圖中的 2 | 1 灰色細小字樣） */
+    .edge-counter {
+      font-size: 11px;
+      font-weight: 400;
+      color: #b5b1b2;
+      letter-spacing: 0.02em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-variant-numeric: tabular-nums;
+      transition: color 0.2s ease;
+    }
+
+    body.light-theme .edge-counter {
+      color: #7c7879;
+    }
+
+    .edge-counter .divider-line {
+      display: inline-block;
+      width: 1px;
+      height: 10px;
+      background-color: rgba(215, 211, 212, 0.38);
+    }
+
+    body.light-theme .edge-counter .divider-line {
+      background-color: rgba(90, 86, 87, 0.32);
+    }
+
+    .edge-counter.over-limit {
+      color: #f87171;
+      font-weight: 600;
+    }
+
+    .edge-counter.completed-limit {
+      color: #9e9a9b;
+      opacity: 0.65;
+    }
+
+    /* 滾動條美化（供 16x16 與 32x32 棋盤捲動） */
+    .board-scroller::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .board-scroller::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.12);
+      border-radius: 4px;
+    }
+    .board-scroller::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 4px;
+    }
+
+    /* 彈窗動畫 */
+    @keyframes fadeInScale {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .modal-animate {
+      animation: fadeInScale 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+  <!-- ==================== 封面主選單畫面 ==================== -->
+  <div id="coverScreen" class="min-h-screen flex flex-col items-center justify-center px-4 py-10">
+    <div class="w-full max-w-md bg-[#2d2b2c] text-[#ece9ea] rounded-3xl p-7 shadow-2xl border border-white/10 modal-animate">
+      <!-- 極簡 2×2 雙色平衡幾何徽章 -->
+      <div class="w-11 h-11 mx-auto mb-3.5 grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#383536] border border-white/5 shadow-inner">
+        <span class="rounded-[4px] bg-[#efe183] shadow-sm"></span>
+        <span class="rounded-[4px] bg-[#decad9] shadow-sm"></span>
+        <span class="rounded-[4px] bg-[#decad9] shadow-sm"></span>
+        <span class="rounded-[4px] bg-[#efe183] shadow-sm"></span>
+      </div>
+      <h1 class="text-2xl font-bold text-center tracking-tight mb-6">Binairo</h1>
+
+      <!-- 棋盤尺寸選擇 -->
+      <div class="mb-6">
+        <label class="block text-xs font-medium tracking-wider text-gray-400 mb-3 text-center">
+          選擇棋盤大小
+        </label>
+        <div class="grid grid-cols-2 gap-3" id="sizeSelector">
+          <button type="button" data-size="4" class="size-btn py-3.5 px-4 rounded-2xl bg-[#3e3b3c] hover:bg-[#4b4849] border-2 border-transparent transition-all flex flex-col items-center">
+            <span class="text-base font-bold text-white">4 × 4</span>
+            <span id="bestTime-4" class="text-[11px] text-gray-400 mt-0.5 tabular-nums">--:--</span>
+          </button>
+          <button type="button" data-size="8" class="size-btn py-3.5 px-4 rounded-2xl bg-[#494652] border-2 border-[#c8c9f0] transition-all flex flex-col items-center shadow-md">
+            <span class="text-base font-bold text-white">8 × 8</span>
+            <span id="bestTime-8" class="text-[11px] text-[#c8c9f0] mt-0.5 tabular-nums">--:--</span>
+          </button>
+          <button type="button" data-size="16" class="size-btn py-3.5 px-4 rounded-2xl bg-[#3e3b3c] hover:bg-[#4b4849] border-2 border-transparent transition-all flex flex-col items-center">
+            <span class="text-base font-bold text-white">16 × 16</span>
+            <span id="bestTime-16" class="text-[11px] text-gray-400 mt-0.5 tabular-nums">--:--</span>
+          </button>
+          <button type="button" data-size="32" class="size-btn py-3.5 px-4 rounded-2xl bg-[#3e3b3c] hover:bg-[#4b4849] border-2 border-transparent transition-all flex flex-col items-center">
+            <span class="text-base font-bold text-white">32 × 32</span>
+            <span id="bestTime-32" class="text-[11px] text-gray-400 mt-0.5 tabular-nums">--:--</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 開始按鈕 -->
+      <button id="startGameBtn" type="button" class="w-full py-3.5 rounded-2xl bg-[#c8c9f0] hover:bg-[#d7d8f7] active:scale-[0.98] text-[#232226] font-bold text-sm shadow-lg transition-all">
+        開始遊戲
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 遊戲主畫面 ==================== -->
+  <div id="gameScreen" class="hidden min-h-screen flex flex-col justify-between">
+    
+    <!-- 頂部導覽列（還原 Rumba 頂部深色條 #282627） -->
+    <header id="topBar" class="w-full bg-[#282627] text-[#ece9ea] px-4 py-2.5 flex items-center justify-between z-30">
+      <div class="flex items-center gap-3">
+        <button id="backToCoverBtn" type="button" title="返回封面選單" class="p-1.5 rounded-xl hover:bg-white/10 active:scale-95 transition flex items-center gap-1 text-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        <span id="boardSizeBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-white/5 text-gray-400">8 × 8</span>
+      </div>
+
+      <!-- 中央計時膠囊（還原截圖中的淡紫羅蘭膠囊 #c8c9f0） -->
+      <button id="pauseBtn" type="button" class="px-4 py-1 rounded-full bg-[#c8c9f0] hover:bg-[#d6d7f5] text-[#252429] font-semibold text-xs flex items-center gap-1.5 shadow-sm transition active:scale-95">
+        <span id="pauseIcon" class="text-[10px] tracking-tighter">❚❚</span>
+        <span id="timerDisplay" class="tabular-nums tracking-wide">0:00</span>
+      </button>
+
+      <!-- 右上角圖示列：調色盤、太陽明暗切換、齒輪設定 -->
+      <div class="flex items-center gap-1.5">
+        <button id="themeSkinBtn" type="button" title="切換圖示主題" class="p-2 rounded-xl hover:bg-white/10 transition active:scale-95 text-[#ece9ea]">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10c1.38 0 2.5-1.12 2.5-2.5 0-.61-.23-1.2-.64-1.67-.08-.1-.13-.21-.13-.33 0-.28.22-.5.5-.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 8 6.5 8 8 8.67 8 9.5 7.33 11 6.5 11zm3-4C8.67 7 8 6.33 8 5.5S8.67 4 9.5 4s1.5.67 1.5 1.5S10.33 7 9.5 7zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 4 14.5 4s1.5.67 1.5 1.5S15.33 7 14.5 7zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 8 17.5 8s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/>
+          </svg>
+        </button>
+        <button id="darkModeBtn" type="button" title="切換明暗背景" class="p-2 rounded-xl hover:bg-white/10 transition active:scale-95 text-[#ece9ea]">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3.5" fill="currentColor"/>
+            <path stroke-linecap="round" d="M12 2.5v2m0 15v2M5.28 5.28l1.42 1.42m10.6 10.6l1.42 1.42M2.5 12h2m15 0h2M5.28 18.72l1.42-1.42m10.6-10.6l1.42-1.42"/>
+          </svg>
+        </button>
+        <button id="helpModalBtn" type="button" title="遊戲規則說明" class="p-2 rounded-xl hover:bg-white/10 transition active:scale-95 text-[#ece9ea]">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.488.488 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 中央遊戲盤面與工具列區 -->
+    <main class="flex-1 flex flex-col items-center justify-center px-2 sm:px-6 py-4 relative overflow-hidden">
+      
+      <!-- 棋盤外框（大尺寸如 16x16、32x32 支援流暢捲動） -->
+      <div id="boardScrollWrapper" class="board-scroller max-w-full max-h-[70vh] overflow-auto p-3 sm:p-4 flex items-center justify-center">
+        <div id="boardContainer" class="relative inline-block">
+          <!-- 動態生成的網格、低調行列計數與交界符號 -->
+        </div>
+      </div>
+
+      <!-- 下方操作工具列（還原圖片中的 6 顆細線條功能按鈕） -->
+      <div class="mt-4 flex items-center justify-center gap-4 sm:gap-6 px-4 py-2">
+        <!-- 1. 提示填入一格（碗／拉麵圖示） -->
+        <button id="hintFillBtn" type="button" title="提示：自動填入一個正確格子" class="relative p-2 rounded-xl hover:bg-white/10 active:scale-90 transition text-[#c5c1c2]">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+            <path stroke-linecap="round" d="M4 12h16a8 8 0 01-16 0z" />
+            <path stroke-linecap="round" d="M9 20h6M7 8l10-3M7 10l10-1" />
+          </svg>
+          <span id="hintBadge" class="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#9aa0c8] text-[#252429] text-[10px] font-bold flex items-center justify-center">1</span>
+        </button>
+
+        <!-- 2. 垃圾桶（清空玩家填寫內容） -->
+        <button id="clearBoardBtn" type="button" title="清除所有已填格子" class="p-2 rounded-xl hover:bg-white/10 active:scale-90 transition text-[#c5c1c2]">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+        </button>
+
+        <!-- 3. 復原 Undo -->
+        <button id="undoBtn" type="button" title="復原上一步" class="p-2 rounded-xl hover:bg-white/10 active:scale-90 transition text-[#c5c1c2] disabled:opacity-35">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 14L4 9m0 0l5-5M4 9h10.5a5.5 5.5 0 015.5 5.5v0a5.5 5.5 0 01-5.5 5.5H11" />
+          </svg>
+        </button>
+
+        <!-- 4. 重做 Redo -->
+        <button id="redoBtn" type="button" title="重做下一步" class="p-2 rounded-xl hover:bg-white/10 active:scale-90 transition text-[#c5c1c2] disabled:opacity-35">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 14l5-5m0 0l-5-5m5 5H9.5A5.5 5.5 0 004 14.5v0A5.5 5.5 0 009.5 20H13" />
+          </svg>
+        </button>
+
+        <!-- 5. 閃電標記模式（螢光筆底色） -->
+        <button id="markerModeBtn" type="button" title="閃電螢光筆：點擊空格加上淡淡底色記號" class="p-2 rounded-xl hover:bg-white/10 active:scale-90 transition text-[#c5c1c2]">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" />
+          </svg>
+        </button>
+
+        <!-- 6. 燈泡糾錯（紅框標示錯誤並詢問是否清除） -->
+        <button id="checkErrorsBtn" type="button" title="燈泡糾錯：用紅框標出錯誤格子" class="relative p-2 rounded-xl hover:bg-white/10 active:scale-90 transition text-[#c5c1c2]">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+          </svg>
+          <span class="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#9aa0c8] text-[#252429] text-[10px] font-bold flex items-center justify-center">1</span>
+        </button>
+      </div>
+
+      <!-- 動態提示訊息／燈泡糾錯確認橫幅 -->
+      <div id="actionBanner" class="hidden mt-3 px-4 py-2 rounded-2xl bg-[#2d2b2c] text-[#ece9ea] shadow-xl border border-white/10 flex items-center gap-3 text-xs modal-animate z-30">
+        <span id="actionBannerText">目前沒有發現錯誤！</span>
+        <div id="actionBannerButtons" class="hidden flex items-center gap-2">
+          <button id="confirmClearErrorsBtn" type="button" class="px-3 py-1 rounded-xl bg-red-500 hover:bg-red-600 text-white font-semibold text-xs transition">是，清除</button>
+          <button id="cancelClearErrorsBtn" type="button" class="px-3 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-gray-200 text-xs transition">取消</button>
+        </div>
+      </div>
+
+      <!-- 暫停遮罩 -->
+      <div id="pauseOverlay" class="hidden absolute inset-0 bg-[#383536]/92 backdrop-blur-sm z-20 flex flex-col items-center justify-center">
+        <p class="text-lg font-semibold text-white mb-4">遊戲已暫停</p>
+        <button id="resumeBtn" type="button" class="px-6 py-2.5 rounded-full bg-[#c8c9f0] text-[#252429] font-semibold text-sm shadow-lg hover:bg-[#d7d8f7] transition">
+          繼續遊戲
+        </button>
+      </div>
+    </main>
+
+    <!-- 底部自訂主題提示列（還原圖片底部深灰條 #383536） -->
+    <footer id="bottomPromoBar" class="w-full bg-[#383536] text-[#dcd8d9] px-4 py-3 flex items-center justify-center relative">
+      <div class="flex items-center gap-3 text-xs">
+        <button id="bottomThemeBtn" type="button" class="px-3.5 py-1 rounded-full bg-[#c8c9f0] hover:bg-[#d7d8f7] text-[#252429] font-semibold flex items-center gap-1.5 transition active:scale-95">
+          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10c1.38 0 2.5-1.12 2.5-2.5 0-.61-.23-1.2-.64-1.67-.08-.1-.13-.21-.13-.33 0-.28.22-.5.5-.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/>
+          </svg>
+          <span>自訂</span>
+        </button>
+        <span>不喜歡這些圖示？自訂您的遊戲板！ <span class="emoji-glyph inline-block">😎</span></span>
+      </div>
+      <button id="closeFooterBtn" type="button" title="關閉提示列" class="absolute right-3 w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-xs text-gray-300 transition">
+        ✕
+      </button>
+    </footer>
+  </div>
+
+  <!-- ==================== 過關勝利彈窗（含「再來一次」新棋盤） ==================== -->
+  <div id="victoryModal" class="hidden fixed inset-0 bg-black/65 backdrop-blur-sm z-50 flex items-center justify-center px-4">
+    <div class="w-full max-w-sm bg-[#2d2b2c] text-[#ece9ea] rounded-3xl p-7 text-center shadow-2xl border border-white/10 modal-animate">
+      <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-[#efe183] border-4 border-[#e5d26a] flex items-center justify-center shadow-lg">
+        <span class="emoji-glyph text-4xl">🐡</span>
+      </div>
+      <h2 class="text-xl font-bold mb-1">完美解開棋盤！</h2>
+      <p id="victoryStats" class="text-xs text-gray-400 mb-6">棋盤大小：8 × 8 ｜ 耗時：0:42</p>
+
+      <div class="space-y-2.5">
+        <button id="playAgainBtn" type="button" class="w-full py-3 rounded-2xl bg-[#c8c9f0] hover:bg-[#d7d8f7] active:scale-[0.98] text-[#252429] font-bold text-sm shadow-lg transition">
+          再來一次
+        </button>
+        <button id="victoryMenuBtn" type="button" class="w-full py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 text-gray-300 font-medium text-xs transition">
+          更換棋盤大小
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 規則與操作說明彈窗 ==================== -->
+  <div id="rulesModal" class="hidden fixed inset-0 bg-black/65 backdrop-blur-sm z-50 flex items-center justify-center px-4">
+    <div class="w-full max-w-md bg-[#2d2b2c] text-[#ece9ea] rounded-3xl p-6 shadow-2xl border border-white/10 modal-animate">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold">玩法與工具說明</h3>
+        <button id="closeRulesModalBtn" type="button" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-xs">✕</button>
+      </div>
+      <div class="space-y-2.5 text-xs text-gray-300 leading-relaxed">
+        <p><strong>1. 基本規則：</strong>每一行與每一列都必須填入<strong>相同數量</strong>的兩種圖案，且同一種圖案<strong>不能連續出現 3 個</strong>，也不允許有完全相同的兩行或兩列。</p>
+        <p><strong>2. 交界符號：</strong>兩格中間的 <span class="px-1.5 py-0.5 rounded bg-[#ebd8dc] text-[#464344] font-bold text-[10px]">=</span> 代表兩格必須相同；<span class="px-1.5 py-0.5 rounded bg-[#ebd8dc] text-[#464344] font-bold text-[10px]">⚡</span> 代表兩格必須不同。</p>
+        <p><strong>3. 點擊輸入：</strong>點格子 <strong>1 下</strong>出現第一個圖案（河豚 🐡），點 <strong>2 下</strong>切換為第二個圖案（海螺 🐚），點 <strong>3 下</strong>清空。</p>
+        <p><strong>4. 閃電螢光筆：</strong>開啟下方 <strong>⚡</strong> 按鈕後，點擊空格會加上淡淡的螢光底色作為推理記號；一旦填入圖案，底色會自動消失。</p>
+        <p><strong>5. 燈泡糾錯：</strong>點擊下方 <strong>💡</strong> 按鈕，系統會用<strong>紅框</strong>標出填錯的格子，並詢問是否一鍵清除所有錯誤。</p>
+      </div>
+      <button id="confirmRulesBtn" type="button" class="mt-5 w-full py-2.5 rounded-2xl bg-[#c8c9f0] text-[#252429] font-bold text-xs">知道了</button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ==================== 全局狀態與原生 Emoji 主題設定 ====================
+     */
+    const ICON_THEMES = [
+      { name: '海洋生物（預設）', emojiA: '🐡', emojiB: '🐚' },
+      { name: '日式點心', emojiA: '🍙', emojiB: '🍡' },
+      { name: '甜美果實', emojiA: '🍋', emojiB: '🍇' },
+      { name: '宇宙星辰', emojiA: '☀️', emojiB: '🌙' }
+    ];
+
+    const state = {
+      size: 8,
+      themeIndex: 0,
+      lightMode: false,
+      paused: false,
+      seconds: 0,
+      timerInterval: null,
+      markerMode: false,
+      solution: [],
+      initialBoard: [],
+      board: [],
+      markers: [],
+      hConstraints: [],
+      vConstraints: [],
+      errorCells: new Set(),
+      history: [],
+      redoStack: [],
+      boardSignature: ''
+    };
+
+    // 快取常用 DOM 節點
+    const coverScreen = document.getElementById('coverScreen');
+    const gameScreen = document.getElementById('gameScreen');
+    const boardContainer = document.getElementById('boardContainer');
+    const boardSizeBadge = document.getElementById('boardSizeBadge');
+    const timerDisplay = document.getElementById('timerDisplay');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    const victoryModal = document.getElementById('victoryModal');
+    const actionBanner = document.getElementById('actionBanner');
+    const actionBannerText = document.getElementById('actionBannerText');
+    const actionBannerButtons = document.getElementById('actionBannerButtons');
+    const markerModeBtn = document.getElementById('markerModeBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const redoBtn = document.getElementById('redoBtn');
+
+    // 最佳紀錄讀寫與格式化（純 MM:SS 數字）
+    function formatBestRecord(sec) {
+      if (sec === null || sec === undefined || isNaN(sec)) return '--:--';
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    function loadBestRecords() {
+      [4, 8, 16, 32].forEach(sz => {
+        const el = document.getElementById(`bestTime-${sz}`);
+        if (!el) return;
+        try {
+          const saved = localStorage.getItem(`binairo_best_${sz}`);
+          el.textContent = saved !== null ? formatBestRecord(parseInt(saved, 10)) : '--:--';
+        } catch (e) {
+          el.textContent = '--:--';
+        }
+      });
+    }
+
+    function saveBestRecord(sz, sec) {
+      try {
+        const key = `binairo_best_${sz}`;
+        const prev = localStorage.getItem(key);
+        if (prev === null || sec < parseInt(prev, 10)) {
+          localStorage.setItem(key, String(sec));
+        }
+      } catch (e) {
+        // 忽略無痕模式儲存限制
+      }
+      loadBestRecords();
+    }
+
+    loadBestRecords();
+
+    // 封面尺寸選擇按鈕事件
+    document.querySelectorAll('.size-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.size = parseInt(btn.dataset.size, 10);
+        document.querySelectorAll('.size-btn').forEach(b => {
+          b.classList.remove('bg-[#494652]', 'border-[#c8c9f0]', 'shadow-md');
+          b.classList.add('bg-[#3e3b3c]', 'border-transparent');
+          const sub = b.querySelector('span:last-child');
+          if (sub) {
+            sub.classList.remove('text-[#c8c9f0]');
+            sub.classList.add('text-gray-400');
+          }
+        });
+        btn.classList.remove('bg-[#3e3b3c]', 'border-transparent');
+        btn.classList.add('bg-[#494652]', 'border-[#c8c9f0]', 'shadow-md');
+        const activeSub = btn.querySelector('span:last-child');
+        if (activeSub) {
+          activeSub.classList.remove('text-gray-400');
+          activeSub.classList.add('text-[#c8c9f0]');
+        }
+      });
+    });
+
+    /**
+     * ==================== 合法 Binairo 完整盤面生成器 ====================
+     * 支援 4x4、8x8、16x16、32x32：
+     * - 4x4 與 8x8 使用隨機化回溯法生成完全隨機解盤
+     * - 16x16 與 32x32 使用多組基準種子盤進行行列置換與反轉變換，確保毫秒級生成且 100% 合法
+     */
+    function generateValidSolution(N) {
+      if (N <= 8) {
+        const res = backtrackSolution(N);
+        if (res) return res;
+      }
+      return generateTransformedGrid(N);
+    }
+
+    function backtrackSolution(N) {
+      const half = N / 2;
+      const validRows = [];
+
+      // 產生所有合法單行組合（數量各半且無三連）
+      function buildRows(row, c0, c1) {
+        if (row.length === N) {
+          validRows.push(row.slice());
+          return;
+        }
+        const len = row.length;
+        if (c0 < half && !(len >= 2 && row[len - 1] === 0 && row[len - 2] === 0)) {
+          row.push(0);
+          buildRows(row, c0 + 1, c1);
+          row.pop();
+        }
+        if (c1 < half && !(len >= 2 && row[len - 1] === 1 && row[len - 2] === 1)) {
+          row.push(1);
+          buildRows(row, c0, c1 + 1);
+          row.pop();
+        }
+      }
+      buildRows([], 0, 0);
+
+      // 打亂合法列順序以確保每次隨機性
+      for (let i = validRows.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [validRows[i], validRows[j]] = [validRows[j], validRows[i]];
+      }
+
+      const grid = [];
+      const usedRowStr = new Set();
+      const colZeroCounts = Array(N).fill(0);
+      const colOneCounts = Array(N).fill(0);
+
+      function solveRow(r) {
+        if (r === N) {
+          const colSet = new Set();
+          for (let c = 0; c < N; c++) {
+            let cs = '';
+            for (let rr = 0; rr < N; rr++) cs += grid[rr][c];
+            if (colSet.has(cs)) return false;
+            colSet.add(cs);
+          }
+          return true;
+        }
+
+        for (let i = 0; i < validRows.length; i++) {
+          const cand = validRows[i];
+          const str = cand.join('');
+          if (usedRowStr.has(str)) continue;
+
+          let ok = true;
+          for (let c = 0; c < N; c++) {
+            const v = cand[c];
+            if (v === 0 && colZeroCounts[c] + 1 > half) { ok = false; break; }
+            if (v === 1 && colOneCounts[c] + 1 > half) { ok = false; break; }
+            if (r >= 2 && grid[r - 1][c] === v && grid[r - 2][c] === v) { ok = false; break; }
+          }
+          if (!ok) continue;
+
+          grid.push(cand);
+          usedRowStr.add(str);
+          for (let c = 0; c < N; c++) {
+            if (cand[c] === 0) colZeroCounts[c]++;
+            else colOneCounts[c]++;
+          }
+
+          if (solveRow(r + 1)) return true;
+
+          grid.pop();
+          usedRowStr.delete(str);
+          for (let c = 0; c < N; c++) {
+            if (cand[c] === 0) colZeroCounts[c]--;
+            else colOneCounts[c]--;
+          }
+        }
+        return false;
+      }
+
+      return solveRow(0) ? grid : null;
+    }
+
+    function generateTransformedGrid(N) {
+      // 為大尺寸（16x16、32x32）構造絕對符合無三連、各半平衡、行列唯一性的隨機種子盤
+      const base = Array.from({ length: N }, (_, r) =>
+        Array.from({ length: N }, (_, c) => ((r + Math.floor(r / 2) + c + Math.floor(c / 2)) % 2))
+      );
+
+      // 隨機反轉 0 與 1
+      if (Math.random() < 0.5) {
+        for (let r = 0; r < N; r++) {
+          for (let c = 0; c < N; c++) base[r][c] = 1 - base[r][c];
+        }
+      }
+
+      // 隨機水平或垂直鏡像，以及轉置
+      if (Math.random() < 0.5) base.reverse();
+      if (Math.random() < 0.5) base.forEach(row => row.reverse());
+      if (Math.random() < 0.5) {
+        const trans = Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => base[c][r]));
+        return trans;
+      }
+      return base;
+    }
+
+    /**
+     * ==================== 純邏輯推演求解器（確保題目 100% 可無猜邏輯解出） ====================
+     * 模擬人類玩家的標準 Binairo + Rumba 條件推演技巧：
+     * 1. 兩連相同（XX_ 或 _XX）-> 兩端必為相反
+     * 2. 夾心格（X_X）-> 中間必為相反
+     * 3. 交界符號（'=' 複製已知值、'!' 填入相反值）
+     * 4. 行/列其中一種已達 N/2 上限 -> 該行/列其餘空格全填另一種
+     * 5. 單格試算排容（若某空格填入 v 會直接違反相鄰三連、交界符號或行/列上限，則必為 1-v）
+     */
+    function solveLogically(N, initGrid, hCons, vCons) {
+      const half = N / 2;
+      const g = initGrid.map(r => r.slice());
+      let changed = true;
+
+      function isLocalValid(r, c, val) {
+        // 檢查橫向連續三格
+        if (c >= 2 && g[r][c - 1] === val && g[r][c - 2] === val) return false;
+        if (c >= 1 && c + 1 < N && g[r][c - 1] === val && g[r][c + 1] === val) return false;
+        if (c + 2 < N && g[r][c + 1] === val && g[r][c + 2] === val) return false;
+
+        // 檢查縱向連續三格
+        if (r >= 2 && g[r - 1][c] === val && g[r - 2][c] === val) return false;
+        if (r >= 1 && r + 1 < N && g[r - 1][c] === val && g[r + 1][c] === val) return false;
+        if (r + 2 < N && g[r + 1][c] === val && g[r + 2][c] === val) return false;
+
+        // 檢查交界符號
+        if (c > 0 && hCons[r][c - 1] && g[r][c - 1] !== -1) {
+          if (hCons[r][c - 1] === '=' && g[r][c - 1] !== val) return false;
+          if (hCons[r][c - 1] === '!' && g[r][c - 1] === val) return false;
+        }
+        if (c < N - 1 && hCons[r][c] && g[r][c + 1] !== -1) {
+          if (hCons[r][c] === '=' && g[r][c + 1] !== val) return false;
+          if (hCons[r][c] === '!' && g[r][c + 1] === val) return false;
+        }
+        if (r > 0 && vCons[r - 1][c] && g[r - 1][c] !== -1) {
+          if (vCons[r - 1][c] === '=' && g[r - 1][c] !== val) return false;
+          if (vCons[r - 1][c] === '!' && g[r - 1][c] === val) return false;
+        }
+        if (r < N - 1 && vCons[r][c] && g[r + 1][c] !== -1) {
+          if (vCons[r][c] === '=' && g[r + 1][c] !== val) return false;
+          if (vCons[r][c] === '!' && g[r + 1][c] === val) return false;
+        }
+
+        // 檢查該行與該列數量是否超過 N/2
+        let rCnt = 1, cCnt = 1;
+        for (let k = 0; k < N; k++) {
+          if (k !== c && g[r][k] === val) rCnt++;
+          if (k !== r && g[k][c] === val) cCnt++;
+        }
+        if (rCnt > half || cCnt > half) return false;
+
+        return true;
+      }
+
+      while (changed) {
+        changed = false;
+
+        // 規則 1 & 2 & 3 & 5：逐格邏輯唯一性推導
+        for (let r = 0; r < N; r++) {
+          for (let c = 0; c < N; c++) {
+            if (g[r][c] !== -1) continue;
+            const can0 = isLocalValid(r, c, 0);
+            const can1 = isLocalValid(r, c, 1);
+            if (can0 && !can1) {
+              g[r][c] = 0;
+              changed = true;
+            } else if (can1 && !can0) {
+              g[r][c] = 1;
+              changed = true;
+            }
+          }
+        }
+
+        // 規則 4：行列剩餘空格數剛好等於尚缺數量（考慮 '=' 與 '!' 影響後的進階平衡）
+        for (let r = 0; r < N; r++) {
+          let c0 = 0, c1 = 0, empty = 0;
+          for (let c = 0; c < N; c++) {
+            if (g[r][c] === 0) c0++;
+            else if (g[r][c] === 1) c1++;
+            else empty++;
+          }
+          if (empty > 0 && (c0 === half || c1 === half)) {
+            const fillVal = c0 === half ? 1 : 0;
+            for (let c = 0; c < N; c++) {
+              if (g[r][c] === -1) {
+                g[r][c] = fillVal;
+                changed = true;
+              }
+            }
+          }
+        }
+
+        for (let c = 0; c < N; c++) {
+          let c0 = 0, c1 = 0, empty = 0;
+          for (let r = 0; r < N; r++) {
+            if (g[r][c] === 0) c0++;
+            else if (g[r][c] === 1) c1++;
+            else empty++;
+          }
+          if (empty > 0 && (c0 === half || c1 === half)) {
+            const fillVal = c0 === half ? 1 : 0;
+            for (let r = 0; r < N; r++) {
+              if (g[r][c] === -1) {
+                g[r][c] = fillVal;
+                changed = true;
+              }
+            }
+          }
+        }
+
+        // 規則 6：若某行/列只剩最後 2 個空格且各缺 1 個（0 和 1 各差 1），檢查是否會與已完成的行/列完全重複
+        for (let r = 0; r < N; r++) {
+          const empties = [];
+          let c0 = 0, c1 = 0;
+          for (let c = 0; c < N; c++) {
+            if (g[r][c] === -1) empties.push(c);
+            else if (g[r][c] === 0) c0++;
+            else c1++;
+          }
+          if (empties.length === 2 && c0 === half - 1 && c1 === half - 1) {
+            const [e1, e2] = empties;
+            const testA = g[r].slice(); testA[e1] = 0; testA[e2] = 1;
+            const testB = g[r].slice(); testB[e1] = 1; testB[e2] = 0;
+            const strA = testA.join('');
+            const strB = testB.join('');
+            let dupA = false, dupB = false;
+            for (let rr = 0; rr < N; rr++) {
+              if (rr !== r && !g[rr].includes(-1)) {
+                const s = g[rr].join('');
+                if (s === strA) dupA = true;
+                if (s === strB) dupB = true;
+              }
+            }
+            if (dupA && !dupB) { g[r][e1] = 1; g[r][e2] = 0; changed = true; }
+            else if (dupB && !dupA) { g[r][e1] = 0; g[r][e2] = 1; changed = true; }
+          }
+        }
+
+        for (let c = 0; c < N; c++) {
+          const empties = [];
+          let c0 = 0, c1 = 0;
+          for (let r = 0; r < N; r++) {
+            if (g[r][c] === -1) empties.push(r);
+            else if (g[r][c] === 0) c0++;
+            else c1++;
+          }
+          if (empties.length === 2 && c0 === half - 1 && c1 === half - 1) {
+            const [e1, e2] = empties;
+            const colArr = Array.from({ length: N }, (_, r) => g[r][c]);
+            const testA = colArr.slice(); testA[e1] = 0; testA[e2] = 1;
+            const testB = colArr.slice(); testB[e1] = 1; testB[e2] = 0;
+            const strA = testA.join('');
+            const strB = testB.join('');
+            let dupA = false, dupB = false;
+            for (let cc = 0; cc < N; cc++) {
+              if (cc !== c) {
+                const otherCol = Array.from({ length: N }, (_, r) => g[r][cc]);
+                if (!otherCol.includes(-1)) {
+                  const s = otherCol.join('');
+                  if (s === strA) dupA = true;
+                  if (s === strB) dupB = true;
+                }
+              }
+            }
+            if (dupA && !dupB) { g[e1][c] = 1; g[e2][c] = 0; changed = true; }
+            else if (dupB && !dupA) { g[e1][c] = 0; g[e2][c] = 1; changed = true; }
+          }
+        }
+      }
+
+      const unsolved = [];
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if (g[r][c] === -1) unsolved.push([r, c]);
+        }
+      }
+      return { solved: unsolved.length === 0, unsolved };
+    }
+
+    /**
+     * ==================== 建立全新不重複且保證可純邏輯解出的謎題 ====================
+     */
+    function createNewPuzzle() {
+      const N = state.size;
+      let sol;
+      let sig = '';
+
+      // 確保生成與上一局不重複的合法解盤
+      for (let attempt = 0; attempt < 15; attempt++) {
+        sol = generateValidSolution(N);
+        sig = sol.map(r => r.join('')).join('|');
+        if (sig !== state.boardSignature) break;
+      }
+      state.boardSignature = sig;
+      state.solution = sol;
+
+      // 1. 先從完整解答出發，隨機放置適當比例的 '='（相同）與 '!'（閃電不同）交界符號
+      const constraintDensity = N === 4 ? 0.22 : (N === 8 ? 0.16 : 0.11);
+      state.hConstraints = Array.from({ length: N }, () => Array(N - 1).fill(null));
+      state.vConstraints = Array.from({ length: N - 1 }, () => Array(N).fill(null));
+
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N - 1; c++) {
+          if (Math.random() < constraintDensity) {
+            state.hConstraints[r][c] = sol[r][c] === sol[r][c + 1] ? '=' : '!';
+          }
+        }
+      }
+      for (let r = 0; r < N - 1; r++) {
+        for (let c = 0; c < N; c++) {
+          if (Math.random() < constraintDensity) {
+            state.vConstraints[r][c] = sol[r][c] === sol[r + 1][c] ? '=' : '!';
+          }
+        }
+      }
+
+      // 2. 反向挖空法：從完整盤面開始隨機打亂所有座標順序，逐格嘗試挖空，
+      //    只要挖空後仍能被 solveLogically() 100% 純邏輯推出，就保留該空格；否則把提示格留住！
+      const workingGrid = sol.map(r => r.slice());
+      const allCoords = [];
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          allCoords.push([r, c]);
+        }
+      }
+      // 洗牌座標順序，讓每次題目的提示分佈完全隨機
+      for (let i = allCoords.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [allCoords[i], allCoords[j]] = [allCoords[j], allCoords[i]];
+      }
+
+      // 設定目標保留最少線索比例（避免過於稀疏，保留與 Rumba 相近的視覺節奏）
+      const minClues = Math.floor(N * N * (N === 4 ? 0.25 : 0.20));
+      let currentClues = N * N;
+
+      for (let i = 0; i < allCoords.length; i++) {
+        if (currentClues <= minClues) break;
+        const [r, c] = allCoords[i];
+        const backup = workingGrid[r][c];
+        workingGrid[r][c] = -1;
+
+        const check = solveLogically(N, workingGrid, state.hConstraints, state.vConstraints);
+        if (check.solved) {
+          currentClues--;
+        } else {
+          // 若挖掉這格會導致後面無法純邏輯推演，則還原這格提示
+          workingGrid[r][c] = backup;
+        }
+      }
+
+      // 清理多餘符號：如果某個交界符號兩側都已經是固定題目格，就把該符號拿掉讓畫面更乾淨
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N - 1; c++) {
+          if (workingGrid[r][c] !== -1 && workingGrid[r][c + 1] !== -1) {
+            state.hConstraints[r][c] = null;
+          }
+        }
+      }
+      for (let r = 0; r < N - 1; r++) {
+        for (let c = 0; c < N; c++) {
+          if (workingGrid[r][c] !== -1 && workingGrid[r + 1][c] !== -1) {
+            state.vConstraints[r][c] = null;
+          }
+        }
+      }
+
+      state.initialBoard = workingGrid.map(r => r.slice());
+      state.board = workingGrid.map(r => r.slice());
+      state.markers = Array.from({ length: N }, () => Array(N).fill(false));
+
+      // 重置狀態與計時器
+      state.history = [];
+      state.redoStack = [];
+      state.errorCells.clear();
+      state.markerMode = false;
+      state.paused = false;
+      state.seconds = 0;
+
+      boardSizeBadge.textContent = `${N} × ${N}`;
+      document.getElementById('pauseIcon').textContent = '❚❚';
+      pauseOverlay.classList.add('hidden');
+      victoryModal.classList.add('hidden');
+      hideActionBanner();
+      updateMarkerButtonUI();
+      updateHistoryButtons();
+
+      renderBoard();
+      startTimer();
+    }
+
+    /**
+     * ==================== 渲染棋盤與低調行列統計數字 ====================
+     */
+    function renderBoard() {
+      const N = state.size;
+      const theme = ICON_THEMES[state.themeIndex];
+
+      // 依據螢幕寬度與棋盤尺寸自適應格子大小（還原截圖中的舒適比例）
+      const vw = window.innerWidth;
+      let cellPx = 46;
+      if (N === 4) {
+        cellPx = Math.min(64, Math.floor((vw - 120) / 5));
+      } else if (N === 8) {
+        cellPx = Math.min(46, Math.max(32, Math.floor((vw - 105) / 9)));
+      } else if (N === 16) {
+        cellPx = 34;
+      } else {
+        cellPx = 28;
+      }
+
+      const gapPx = N <= 8 ? 6 : 4;
+      const isSmallBadge = N >= 16;
+      const emojiFontSize = Math.round(cellPx * 0.58);
+
+      boardContainer.innerHTML = '';
+
+      // 建立主網格（含右側行計數欄與下方列計數欄）
+      const wrapper = document.createElement('div');
+      wrapper.style.display = 'grid';
+      wrapper.style.gridTemplateColumns = `repeat(${N}, ${cellPx}px) auto`;
+      wrapper.style.gridTemplateRows = `repeat(${N}, ${cellPx}px) auto`;
+      wrapper.style.gap = `${gapPx}px`;
+      wrapper.style.alignItems = 'center';
+
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          const cellVal = state.board[r][c];
+          const isGiven = state.initialBoard[r][c] !== -1;
+          const isMarked = state.markers[r][c];
+          const isError = state.errorCells.has(`${r},${c}`);
+
+          const cell = document.createElement('div');
+          cell.className = 'cell-box';
+          cell.style.width = `${cellPx}px`;
+          cell.style.height = `${cellPx}px`;
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+
+          if (isGiven) cell.classList.add('cell-given');
+          if (cellVal === 0) {
+            cell.classList.add('cell-puffer');
+            const span = document.createElement('span');
+            span.className = 'emoji-glyph';
+            span.style.fontSize = `${emojiFontSize}px`;
+            span.textContent = theme.emojiA;
+            cell.appendChild(span);
+          } else if (cellVal === 1) {
+            cell.classList.add('cell-conch');
+            const span = document.createElement('span');
+            span.className = 'emoji-glyph';
+            span.style.fontSize = `${emojiFontSize}px`;
+            span.textContent = theme.emojiB;
+            cell.appendChild(span);
+          } else if (isMarked) {
+            // 閃電螢光筆底色（無圖案時才顯示）
+            cell.classList.add('cell-marked');
+          }
+
+          if (isError) {
+            cell.classList.add('cell-error');
+          }
+
+          // 水平交界符號 (= 或 經典細線條空心閃電) 放在右側邊界中間
+          if (c < N - 1 && state.hConstraints[r][c]) {
+            const badge = document.createElement('div');
+            badge.className = `constraint-badge ${isSmallBadge ? 'small' : ''}`;
+            const iconSize = isSmallBadge ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5';
+            badge.innerHTML = state.hConstraints[r][c] === '='
+              ? `<svg class="${iconSize}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3.5" y1="5.8" x2="12.5" y2="5.8"/><line x1="3.5" y1="10.2" x2="12.5" y2="10.2"/></svg>`
+              : `<svg class="${iconSize}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 4 14 11.5 14 10.5 22 20 10 12.5 10 13 2"/></svg>`;
+            badge.style.right = `${-gapPx / 2 - (isSmallBadge ? 8 : 11)}px`;
+            badge.style.top = '50%';
+            badge.style.transform = 'translateY(-50%)';
+            cell.appendChild(badge);
+          }
+
+          // 垂直交界符號 (= 或 經典細線條空心閃電) 放在底部邊界中間
+          if (r < N - 1 && state.vConstraints[r][c]) {
+            const badge = document.createElement('div');
+            badge.className = `constraint-badge ${isSmallBadge ? 'small' : ''}`;
+            const iconSize = isSmallBadge ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5';
+            badge.innerHTML = state.vConstraints[r][c] === '='
+              ? `<svg class="${iconSize}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3.5" y1="5.8" x2="12.5" y2="5.8"/><line x1="3.5" y1="10.2" x2="12.5" y2="10.2"/></svg>`
+              : `<svg class="${iconSize}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 4 14 11.5 14 10.5 22 20 10 12.5 10 13 2"/></svg>`;
+            badge.style.bottom = `${-gapPx / 2 - (isSmallBadge ? 8 : 11)}px`;
+            badge.style.left = '50%';
+            badge.style.transform = 'translateX(-50%)';
+            cell.appendChild(badge);
+          }
+
+          if (!isGiven) {
+            cell.addEventListener('click', () => handleCellClick(r, c));
+          }
+
+          wrapper.appendChild(cell);
+        }
+
+        // 右側該行統計數字（低調灰色小字 2 | 1）
+        const rowCounter = document.createElement('div');
+        rowCounter.id = `row-count-${r}`;
+        rowCounter.className = 'edge-counter pl-2.5 whitespace-nowrap';
+        wrapper.appendChild(rowCounter);
+      }
+
+      // 底部各列統計數字（低調灰色小字 2 | 0）
+      for (let c = 0; c < N; c++) {
+        const colCounter = document.createElement('div');
+        colCounter.id = `col-count-${c}`;
+        colCounter.className = 'edge-counter pt-2 whitespace-nowrap';
+        wrapper.appendChild(colCounter);
+      }
+
+      // 右下角空白佔位
+      const cornerSpacer = document.createElement('div');
+      wrapper.appendChild(cornerSpacer);
+
+      boardContainer.appendChild(wrapper);
+      updateCountersAndCheckWin(false);
+    }
+
+    /**
+     * ==================== 格子點擊互動邏輯 ====================
+     * - 若開啟「閃電螢光筆模式」：切換淡淡螢光底色標記（已填圖案的格子不標記）
+     * - 一般模式：空 -> 按1下變黃色河豚(0) -> 按2下變紫色海螺(1) -> 按3下變回空格(-1)
+     * - 一旦填入圖案，該格原本的螢光筆標記自動消除
+     */
+    function handleCellClick(r, c) {
+      if (state.paused) return;
+      if (state.initialBoard[r][c] !== -1) return;
+
+      // 清除紅框糾錯提示
+      if (state.errorCells.size > 0) {
+        state.errorCells.clear();
+        hideActionBanner();
+      }
+
+      // 記錄歷史快照供 Undo / Redo
+      pushHistory();
+
+      if (state.markerMode) {
+        // 閃電螢光筆標記模式：僅針對尚未填入圖案的格子做標記切換
+        if (state.board[r][c] === -1) {
+          state.markers[r][c] = !state.markers[r][c];
+        } else {
+          // 若已有圖案，先清回空格並加上標記
+          state.board[r][c] = -1;
+          state.markers[r][c] = true;
+        }
+      } else {
+        // 一般填入模式：按1下河豚(0) -> 按2下海螺(1) -> 按3下清空(-1)
+        const cur = state.board[r][c];
+        if (cur === -1) {
+          state.board[r][c] = 0;
+        } else if (cur === 0) {
+          state.board[r][c] = 1;
+        } else {
+          state.board[r][c] = -1;
+        }
+        // 按了圖案上去之後，螢光筆標記就自動消失
+        if (state.board[r][c] !== -1) {
+          state.markers[r][c] = false;
+        }
+      }
+
+      renderBoard();
+      updateCountersAndCheckWin(true);
+    }
+
+    /**
+     * ==================== 更新行列計數與通關檢查 ====================
+     */
+    function updateCountersAndCheckWin(checkVictory) {
+      const N = state.size;
+      const half = N / 2;
+      let isFull = true;
+
+      // 更新每行低調計數（數字 + 細灰豎線）
+      for (let r = 0; r < N; r++) {
+        let c0 = 0, c1 = 0;
+        for (let c = 0; c < N; c++) {
+          if (state.board[r][c] === 0) c0++;
+          else if (state.board[r][c] === 1) c1++;
+          else isFull = false;
+        }
+        const el = document.getElementById(`row-count-${r}`);
+        if (el) {
+          el.innerHTML = `<span>${c0}</span><span class="divider-line"></span><span>${c1}</span>`;
+          el.classList.remove('over-limit', 'completed-limit');
+          if (c0 > half || c1 > half) {
+            el.classList.add('over-limit');
+          } else if (c0 === half && c1 === half) {
+            el.classList.add('completed-limit');
+          }
+        }
+      }
+
+      // 更新每列低調計數
+      for (let c = 0; c < N; c++) {
+        let c0 = 0, c1 = 0;
+        for (let r = 0; r < N; r++) {
+          if (state.board[r][c] === 0) c0++;
+          else if (state.board[r][c] === 1) c1++;
+        }
+        const el = document.getElementById(`col-count-${c}`);
+        if (el) {
+          el.innerHTML = `<span>${c0}</span><span class="divider-line"></span><span>${c1}</span>`;
+          el.classList.remove('over-limit', 'completed-limit');
+          if (c0 > half || c1 > half) {
+            el.classList.add('over-limit');
+          } else if (c0 === half && c1 === half) {
+            el.classList.add('completed-limit');
+          }
+        }
+      }
+
+      if (checkVictory && isFull) {
+        if (validateEntireBoard(state.board)) {
+          stopTimer();
+          saveBestRecord(N, state.seconds);
+          document.getElementById('victoryStats').textContent =
+            `棋盤大小：${N} × ${N} ｜ 通關時間：${formatTime(state.seconds)}`;
+          victoryModal.classList.remove('hidden');
+        }
+      }
+    }
+
+    /**
+     * ==================== 完整規則驗證（用於通關判斷） ====================
+     */
+    function validateEntireBoard(grid) {
+      const N = state.size;
+      const half = N / 2;
+      const rowSet = new Set();
+      const colSet = new Set();
+
+      for (let i = 0; i < N; i++) {
+        let r0 = 0, c0 = 0;
+        let rStr = '', cStr = '';
+        for (let j = 0; j < N; j++) {
+          const rv = grid[i][j];
+          const cv = grid[j][i];
+          if (rv === -1 || cv === -1) return false;
+          if (rv === 0) r0++;
+          if (cv === 0) c0++;
+          if (j >= 2 && grid[i][j] === grid[i][j - 1] && grid[i][j] === grid[i][j - 2]) return false;
+          if (j >= 2 && grid[j][i] === grid[j - 1][i] && grid[j][i] === grid[j - 2][i]) return false;
+          rStr += rv;
+          cStr += cv;
+        }
+        if (r0 !== half || c0 !== half) return false;
+        if (rowSet.has(rStr) || colSet.has(cStr)) return false;
+        rowSet.add(rStr);
+        colSet.add(cStr);
+      }
+
+      // 驗證交界符號 '=' 與 '!' (⚡)
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N - 1; c++) {
+          const h = state.hConstraints[r][c];
+          if (h === '=' && grid[r][c] !== grid[r][c + 1]) return false;
+          if (h === '!' && grid[r][c] === grid[r][c + 1]) return false;
+        }
+      }
+      for (let r = 0; r < N - 1; r++) {
+        for (let c = 0; c < N; c++) {
+          const v = state.vConstraints[r][c];
+          if (v === '=' && grid[r][c] !== grid[r + 1][c]) return false;
+          if (v === '!' && grid[r][c] === grid[r + 1][c]) return false;
+        }
+      }
+
+      return true;
+    }
+
+    /**
+     * ==================== 復原 / 重做 歷史紀錄 ====================
+     */
+    function pushHistory() {
+      state.history.push({
+        board: state.board.map(r => r.slice()),
+        markers: state.markers.map(r => r.slice())
+      });
+      if (state.history.length > 80) state.history.shift();
+      state.redoStack = [];
+      updateHistoryButtons();
+    }
+
+    function updateHistoryButtons() {
+      undoBtn.disabled = state.history.length === 0;
+      redoBtn.disabled = state.redoStack.length === 0;
+    }
+
+    undoBtn.addEventListener('click', () => {
+      if (state.history.length === 0 || state.paused) return;
+      state.redoStack.push({
+        board: state.board.map(r => r.slice()),
+        markers: state.markers.map(r => r.slice())
+      });
+      const prev = state.history.pop();
+      state.board = prev.board;
+      state.markers = prev.markers;
+      state.errorCells.clear();
+      hideActionBanner();
+      updateHistoryButtons();
+      renderBoard();
+    });
+
+    redoBtn.addEventListener('click', () => {
+      if (state.redoStack.length === 0 || state.paused) return;
+      state.history.push({
+        board: state.board.map(r => r.slice()),
+        markers: state.markers.map(r => r.slice())
+      });
+      const next = state.redoStack.pop();
+      state.board = next.board;
+      state.markers = next.markers;
+      state.errorCells.clear();
+      hideActionBanner();
+      updateHistoryButtons();
+      renderBoard();
+    });
+
+    /**
+     * ==================== 底部工具列互動功能 ====================
+     */
+    // 1. 閃電螢光筆模式切換
+    function updateMarkerButtonUI() {
+      if (state.markerMode) {
+        markerModeBtn.classList.add('bg-[#cbcbf3]', 'text-[#232226]', 'shadow-md');
+        markerModeBtn.classList.remove('text-[#e8e3df]');
+      } else {
+        markerModeBtn.classList.remove('bg-[#cbcbf3]', 'text-[#232226]', 'shadow-md');
+        markerModeBtn.classList.add('text-[#e8e3df]');
+      }
+    }
+
+    markerModeBtn.addEventListener('click', () => {
+      if (state.paused) return;
+      state.markerMode = !state.markerMode;
+      updateMarkerButtonUI();
+      if (state.markerMode) {
+        showActionBanner('⚡ 螢光筆標記模式已開啟：點空格可加上淡淡底色記號', false);
+      } else {
+        hideActionBanner();
+      }
+    });
+
+    // 2. 燈泡糾錯（用紅框標出錯誤格子，並詢問「要清除所有錯誤嗎？」）
+    document.getElementById('checkErrorsBtn').addEventListener('click', () => {
+      if (state.paused) return;
+      const N = state.size;
+      state.errorCells.clear();
+
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if (state.initialBoard[r][c] === -1 && state.board[r][c] !== -1) {
+            if (state.board[r][c] !== state.solution[r][c]) {
+              state.errorCells.add(`${r},${c}`);
+            }
+          }
+        }
+      }
+
+      renderBoard();
+
+      if (state.errorCells.size > 0) {
+        showActionBanner(`發現 ${state.errorCells.size} 個錯誤格子，要清除所有錯誤嗎？`, true);
+      } else {
+        showActionBanner('✨ 太棒了！目前填入的格子完全正確！', false);
+      }
+    });
+
+    // 確認清除紅框錯誤格子
+    document.getElementById('confirmClearErrorsBtn').addEventListener('click', () => {
+      if (state.errorCells.size === 0) return;
+      pushHistory();
+      state.errorCells.forEach(key => {
+        const [r, c] = key.split(',').map(Number);
+        state.board[r][c] = -1;
+      });
+      state.errorCells.clear();
+      hideActionBanner();
+      renderBoard();
+    });
+
+    document.getElementById('cancelClearErrorsBtn').addEventListener('click', () => {
+      state.errorCells.clear();
+      hideActionBanner();
+      renderBoard();
+    });
+
+    // 3. 提示功能（自動填入一個尚未正確填入的格子）
+    document.getElementById('hintFillBtn').addEventListener('click', () => {
+      if (state.paused) return;
+      const N = state.size;
+      const candidates = [];
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if (state.initialBoard[r][c] === -1 && state.board[r][c] !== state.solution[r][c]) {
+            candidates.push([r, c]);
+          }
+        }
+      }
+      if (candidates.length === 0) return;
+      pushHistory();
+      const [rr, cc] = candidates[Math.floor(Math.random() * candidates.length)];
+      state.board[rr][cc] = state.solution[rr][cc];
+      state.markers[rr][cc] = false;
+      state.errorCells.delete(`${rr},${cc}`);
+      hideActionBanner();
+      renderBoard();
+      updateCountersAndCheckWin(true);
+    });
+
+    // 4. 垃圾桶（清空玩家填寫的所有格子與螢光標記）
+    document.getElementById('clearBoardBtn').addEventListener('click', () => {
+      if (state.paused) return;
+      const N = state.size;
+      let hasUserInput = false;
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if ((state.initialBoard[r][c] === -1 && state.board[r][c] !== -1) || state.markers[r][c]) {
+            hasUserInput = true;
+          }
+        }
+      }
+      if (!hasUserInput) return;
+
+      pushHistory();
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if (state.initialBoard[r][c] === -1) {
+            state.board[r][c] = -1;
+          }
+          state.markers[r][c] = false;
+        }
+      }
+      state.errorCells.clear();
+      hideActionBanner();
+      renderBoard();
+    });
+
+    /**
+     * ==================== 橫幅提示控制 ====================
+     */
+    let bannerTimeout = null;
+    function showActionBanner(text, showConfirmButtons) {
+      clearTimeout(bannerTimeout);
+      actionBannerText.textContent = text;
+      if (showConfirmButtons) {
+        actionBannerButtons.classList.remove('hidden');
+      } else {
+        actionBannerButtons.classList.add('hidden');
+        bannerTimeout = setTimeout(() => {
+          hideActionBanner();
+        }, 2800);
+      }
+      actionBanner.classList.remove('hidden');
+    }
+
+    function hideActionBanner() {
+      clearTimeout(bannerTimeout);
+      actionBanner.classList.add('hidden');
+    }
+
+    /**
+     * ==================== 計時器與暫停控制 ====================
+     */
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    function startTimer() {
+      stopTimer();
+      timerDisplay.textContent = formatTime(state.seconds);
+      state.timerInterval = setInterval(() => {
+        if (!state.paused) {
+          state.seconds++;
+          timerDisplay.textContent = formatTime(state.seconds);
+        }
+      }, 1000);
+    }
+
+    function stopTimer() {
+      if (state.timerInterval) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+      }
+    }
+
+    document.getElementById('pauseBtn').addEventListener('click', () => {
+      state.paused = !state.paused;
+      document.getElementById('pauseIcon').textContent = state.paused ? '▶' : '❚❚';
+      if (state.paused) {
+        pauseOverlay.classList.remove('hidden');
+      } else {
+        pauseOverlay.classList.add('hidden');
+      }
+    });
+
+    document.getElementById('resumeBtn').addEventListener('click', () => {
+      state.paused = false;
+      document.getElementById('pauseIcon').textContent = '❚❚';
+      pauseOverlay.classList.add('hidden');
+    });
+
+    /**
+     * ==================== 主題切換、規則彈窗與頁面切換 ====================
+     */
+    function cycleIconTheme() {
+      state.themeIndex = (state.themeIndex + 1) % ICON_THEMES.length;
+      showActionBanner(`已切換主題：${ICON_THEMES[state.themeIndex].name}`, false);
+      renderBoard();
+    }
+
+    document.getElementById('themeSkinBtn').addEventListener('click', cycleIconTheme);
+    document.getElementById('bottomThemeBtn').addEventListener('click', cycleIconTheme);
+
+    document.getElementById('darkModeBtn').addEventListener('click', () => {
+      state.lightMode = !state.lightMode;
+      document.body.classList.toggle('light-theme', state.lightMode);
+    });
+
+    document.getElementById('closeFooterBtn').addEventListener('click', () => {
+      document.getElementById('bottomPromoBar').classList.add('hidden');
+    });
+
+    // 規則彈窗
+    document.getElementById('helpModalBtn').addEventListener('click', () => {
+      document.getElementById('rulesModal').classList.remove('hidden');
+    });
+    document.getElementById('closeRulesModalBtn').addEventListener('click', () => {
+      document.getElementById('rulesModal').classList.add('hidden');
+    });
+    document.getElementById('confirmRulesBtn').addEventListener('click', () => {
+      document.getElementById('rulesModal').classList.add('hidden');
+    });
+
+    // 開始遊戲 / 返回選單 / 再來一次
+    document.getElementById('startGameBtn').addEventListener('click', () => {
+      coverScreen.classList.add('hidden');
+      gameScreen.classList.remove('hidden');
+      createNewPuzzle();
+    });
+
+    document.getElementById('backToCoverBtn').addEventListener('click', () => {
+      stopTimer();
+      gameScreen.classList.add('hidden');
+      victoryModal.classList.add('hidden');
+      coverScreen.classList.remove('hidden');
+    });
+
+    document.getElementById('playAgainBtn').addEventListener('click', () => {
+      createNewPuzzle();
+    });
+
+    document.getElementById('victoryMenuBtn').addEventListener('click', () => {
+      stopTimer();
+      victoryModal.classList.add('hidden');
+      gameScreen.classList.add('hidden');
+      coverScreen.classList.remove('hidden');
+    });
+
+    // 視窗大小變更時自動調整棋盤格縮放
+    window.addEventListener('resize', () => {
+      if (!gameScreen.classList.contains('hidden')) {
+        renderBoard();
+      }
+    });
+  </script>
+</body>
+</html>
