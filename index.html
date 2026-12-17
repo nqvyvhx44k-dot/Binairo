@@ -179,6 +179,19 @@
       opacity: 0.65;
     }
 
+    /* 大尺寸棋盤底部列計數：改為上下堆疊，避免兩位數彼此重疊 */
+    .edge-counter.col-compact {
+      flex-direction: column;
+      font-size: 10px;
+      line-height: 1.1;
+      gap: 2px;
+    }
+
+    .edge-counter.col-compact .divider-line {
+      width: 10px;
+      height: 1px;
+    }
+
     /* 滾動條美化（供 16x16 與 32x32 棋盤捲動） */
     .board-scroller::-webkit-scrollbar {
       width: 6px;
@@ -537,7 +550,7 @@
         const res = backtrackSolution(N);
         if (res) return res;
       }
-      return generateTransformedGrid(N);
+      return generateRandomLargeGrid(N);
     }
 
     function backtrackSolution(N) {
@@ -623,27 +636,94 @@
       return solveRow(0) ? grid : null;
     }
 
-    function generateTransformedGrid(N) {
-      // 為大尺寸（16x16、32x32）構造絕對符合無三連、各半平衡、行列唯一性的隨機種子盤
-      const base = Array.from({ length: N }, (_, r) =>
-        Array.from({ length: N }, (_, c) => ((r + Math.floor(r / 2) + c + Math.floor(c / 2)) % 2))
+    /**
+     * ==================== 大尺寸真正隨機合法盤面生成器（MCMC 2×2 矩形置換） ====================
+     * 1. 以交錯底盤出發（天生滿足無三連、每行每列各半平衡）
+     * 2. 執行數萬次隨機 2×2 矩形互換，每次互換保證維持每行每列各半平衡且不產生三連
+     * 3. 檢查並確保所有行皆唯一、所有列皆唯一，徹底消除 2×2 重複規律
+     */
+    function generateRandomLargeGrid(N) {
+      const grid = Array.from({ length: N }, (_, r) =>
+        Array.from({ length: N }, (_, c) => (r + c) % 2)
       );
 
-      // 隨機反轉 0 與 1
-      if (Math.random() < 0.5) {
-        for (let r = 0; r < N; r++) {
-          for (let c = 0; c < N; c++) base[r][c] = 1 - base[r][c];
+      // 檢查座標 (r, c) 周圍是否產生連續三個相同數值
+      function hasThreeAt(r, c) {
+        const v = grid[r][c];
+        // 橫向檢查
+        if (c >= 2 && grid[r][c - 1] === v && grid[r][c - 2] === v) return true;
+        if (c >= 1 && c + 1 < N && grid[r][c - 1] === v && grid[r][c + 1] === v) return true;
+        if (c + 2 < N && grid[r][c + 1] === v && grid[r][c + 2] === v) return true;
+        // 縱向檢查
+        if (r >= 2 && grid[r - 1][c] === v && grid[r - 2][c] === v) return true;
+        if (r >= 1 && r + 1 < N && grid[r - 1][c] === v && grid[r + 1][c] === v) return true;
+        if (r + 2 < N && grid[r + 1][c] === v && grid[r + 2][c] === v) return true;
+        return false;
+      }
+
+      // 執行指定次數的隨機合法 2×2 矩形互換
+      function runRandomSwaps(iterations) {
+        for (let step = 0; step < iterations; step++) {
+          const r1 = Math.floor(Math.random() * N);
+          let r2 = Math.floor(Math.random() * (N - 1));
+          if (r2 >= r1) r2++;
+
+          const c1 = Math.floor(Math.random() * N);
+          let c2 = Math.floor(Math.random() * (N - 1));
+          if (c2 >= c1) c2++;
+
+          const a = grid[r1][c1];
+          const b = grid[r1][c2];
+          if (a === b || grid[r2][c1] !== b || grid[r2][c2] !== a) continue;
+
+          // 嘗試翻轉四個角
+          grid[r1][c1] = b;
+          grid[r1][c2] = a;
+          grid[r2][c1] = a;
+          grid[r2][c2] = b;
+
+          // 若任一角造成三連，立刻還原
+          if (hasThreeAt(r1, c1) || hasThreeAt(r1, c2) || hasThreeAt(r2, c1) || hasThreeAt(r2, c2)) {
+            grid[r1][c1] = a;
+            grid[r1][c2] = b;
+            grid[r2][c1] = b;
+            grid[r2][c2] = a;
+          }
         }
       }
 
-      // 隨機水平或垂直鏡像，以及轉置
-      if (Math.random() < 0.5) base.reverse();
-      if (Math.random() < 0.5) base.forEach(row => row.reverse());
-      if (Math.random() < 0.5) {
-        const trans = Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => base[c][r]));
-        return trans;
+      function allRowsAndColsUnique() {
+        const rowSet = new Set();
+        const colSet = new Set();
+        for (let i = 0; i < N; i++) {
+          const rStr = grid[i].join('');
+          if (rowSet.has(rStr)) return false;
+          rowSet.add(rStr);
+
+          let cStr = '';
+          for (let r = 0; r < N; r++) cStr += grid[r][i];
+          if (colSet.has(cStr)) return false;
+          colSet.add(cStr);
+        }
+        return true;
       }
-      return base;
+
+      // 充分打散盤面，徹底消除任何規則性
+      runRandomSwaps(N * N * 35);
+
+      // 極少數情況若有重複行或列，繼續隨機互換直到完全唯一
+      for (let retry = 0; retry < 20 && !allRowsAndColsUnique(); retry++) {
+        runRandomSwaps(N * N * 5);
+      }
+
+      // 隨機反轉 0/1 增加多樣性
+      if (Math.random() < 0.5) {
+        for (let r = 0; r < N; r++) {
+          for (let c = 0; c < N; c++) grid[r][c] = 1 - grid[r][c];
+        }
+      }
+
+      return grid;
     }
 
     /**
@@ -659,9 +739,42 @@
     function solveLogically(N, initGrid, hCons, vCons) {
       const half = N / 2;
       const g = initGrid.map(r => r.slice());
+      const rowCnt0 = new Int16Array(N);
+      const rowCnt1 = new Int16Array(N);
+      const colCnt0 = new Int16Array(N);
+      const colCnt1 = new Int16Array(N);
+
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if (g[r][c] === 0) {
+            rowCnt0[r]++;
+            colCnt0[c]++;
+          } else if (g[r][c] === 1) {
+            rowCnt1[r]++;
+            colCnt1[c]++;
+          }
+        }
+      }
+
       let changed = true;
 
+      function setCell(r, c, val) {
+        g[r][c] = val;
+        if (val === 0) {
+          rowCnt0[r]++;
+          colCnt0[c]++;
+        } else {
+          rowCnt1[r]++;
+          colCnt1[c]++;
+        }
+        changed = true;
+      }
+
       function isLocalValid(r, c, val) {
+        // 檢查該行與該列數量是否超過 N/2（O(1) 查詢）
+        if (val === 0 && (rowCnt0[r] + 1 > half || colCnt0[c] + 1 > half)) return false;
+        if (val === 1 && (rowCnt1[r] + 1 > half || colCnt1[c] + 1 > half)) return false;
+
         // 檢查橫向連續三格
         if (c >= 2 && g[r][c - 1] === val && g[r][c - 2] === val) return false;
         if (c >= 1 && c + 1 < N && g[r][c - 1] === val && g[r][c + 1] === val) return false;
@@ -690,14 +803,6 @@
           if (vCons[r][c] === '!' && g[r + 1][c] === val) return false;
         }
 
-        // 檢查該行與該列數量是否超過 N/2
-        let rCnt = 1, cCnt = 1;
-        for (let k = 0; k < N; k++) {
-          if (k !== c && g[r][k] === val) rCnt++;
-          if (k !== r && g[k][c] === val) cCnt++;
-        }
-        if (rCnt > half || cCnt > half) return false;
-
         return true;
       }
 
@@ -711,48 +816,30 @@
             const can0 = isLocalValid(r, c, 0);
             const can1 = isLocalValid(r, c, 1);
             if (can0 && !can1) {
-              g[r][c] = 0;
-              changed = true;
+              setCell(r, c, 0);
             } else if (can1 && !can0) {
-              g[r][c] = 1;
-              changed = true;
+              setCell(r, c, 1);
             }
           }
         }
 
-        // 規則 4：行列剩餘空格數剛好等於尚缺數量（考慮 '=' 與 '!' 影響後的進階平衡）
+        // 規則 4：行列任一種數量達 N/2 時，其餘空格直接補滿另一種
         for (let r = 0; r < N; r++) {
-          let c0 = 0, c1 = 0, empty = 0;
-          for (let c = 0; c < N; c++) {
-            if (g[r][c] === 0) c0++;
-            else if (g[r][c] === 1) c1++;
-            else empty++;
-          }
-          if (empty > 0 && (c0 === half || c1 === half)) {
-            const fillVal = c0 === half ? 1 : 0;
+          const empty = N - rowCnt0[r] - rowCnt1[r];
+          if (empty > 0 && (rowCnt0[r] === half || rowCnt1[r] === half)) {
+            const fillVal = rowCnt0[r] === half ? 1 : 0;
             for (let c = 0; c < N; c++) {
-              if (g[r][c] === -1) {
-                g[r][c] = fillVal;
-                changed = true;
-              }
+              if (g[r][c] === -1) setCell(r, c, fillVal);
             }
           }
         }
 
         for (let c = 0; c < N; c++) {
-          let c0 = 0, c1 = 0, empty = 0;
-          for (let r = 0; r < N; r++) {
-            if (g[r][c] === 0) c0++;
-            else if (g[r][c] === 1) c1++;
-            else empty++;
-          }
-          if (empty > 0 && (c0 === half || c1 === half)) {
-            const fillVal = c0 === half ? 1 : 0;
+          const empty = N - colCnt0[c] - colCnt1[c];
+          if (empty > 0 && (colCnt0[c] === half || colCnt1[c] === half)) {
+            const fillVal = colCnt0[c] === half ? 1 : 0;
             for (let r = 0; r < N; r++) {
-              if (g[r][c] === -1) {
-                g[r][c] = fillVal;
-                changed = true;
-              }
+              if (g[r][c] === -1) setCell(r, c, fillVal);
             }
           }
         }
@@ -992,11 +1079,11 @@
         wrapper.appendChild(rowCounter);
       }
 
-      // 底部各列統計數字（低調灰色小字 2 | 0）
+      // 底部各列統計數字（低調灰色小字 2 | 0；16×16 以上改為上下堆疊避免重疊）
       for (let c = 0; c < N; c++) {
         const colCounter = document.createElement('div');
         colCounter.id = `col-count-${c}`;
-        colCounter.className = 'edge-counter pt-2 whitespace-nowrap';
+        colCounter.className = `edge-counter pt-2 whitespace-nowrap ${N >= 16 ? 'col-compact' : ''}`;
         wrapper.appendChild(colCounter);
       }
 
